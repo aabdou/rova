@@ -5,6 +5,13 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
 
 # Virtual environments
 .venv
+
+.env
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+TUTORIAL.pdf
