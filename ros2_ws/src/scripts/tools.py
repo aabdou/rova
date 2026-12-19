@@ -49,6 +49,18 @@ def make_tools(robot: Robot) -> list:
     """Return the tools, connected to the given robot."""
 
     # The docstring of each tool is the description the model reads.
+    # No arguments model here: LangChain drops any arguments sent to a tool that
+    # takes none, so extra="forbid" would have no effect.
+    @tool
+    def get_state() -> dict:
+        """Report where the robot is and what is around it. Does not move the robot.
+
+        Returns the position x, y in meters, heading_degrees (0 = +x, positive =
+        left), and the distance in meters to the nearest obstacle ahead, left,
+        right and behind.
+        """
+        return robot.get_state()
+
     @tool(args_schema=DriveArgs)
     def drive(meters: float) -> dict:
         """Drive straight forward (+) or backward (-), at most 1 meter per call.
@@ -66,4 +78,4 @@ def make_tools(robot: Robot) -> list:
         """
         return robot.rotate(degrees)
 
-    return [drive, rotate]
+    return [get_state, drive, rotate]

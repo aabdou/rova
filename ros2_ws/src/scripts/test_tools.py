@@ -9,6 +9,19 @@ def get_tool(robot, name):
     return {tool.name: tool for tool in make_tools(robot)}[name]
 
 
+def test_get_state_reports_the_robot_without_changing_it():
+    robot = FakeRobot(x=1.0, ahead=0.5)
+    result = get_tool(robot, "get_state").invoke({})
+    assert result == robot.get_state()
+    assert robot == FakeRobot(x=1.0, ahead=0.5)
+
+
+def test_get_state_ignores_made_up_arguments():
+    robot = FakeRobot(ahead=0.5)
+    result = get_tool(robot, "get_state").invoke({"side": "left"})
+    assert result == robot.get_state()
+
+
 @pytest.mark.parametrize("meters", [-1.0, 0.5, 1.0])
 def test_drive_moves_the_robot(meters):
     robot = FakeRobot()
