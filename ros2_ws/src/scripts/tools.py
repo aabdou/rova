@@ -33,6 +33,18 @@ class DriveArgs(BaseModel):
     )
 
 
+class RotateArgs(BaseModel):
+    """What the model may pass to rotate. Anything else is rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    degrees: float = Field(
+        ge=-360.0,
+        le=360.0,
+        description="Angle in degrees, -360 to 360. Positive = left (counter-clockwise), negative = right (clockwise).",
+    )
+
+
 def make_tools(robot: Robot) -> list:
     """Return the tools, connected to the given robot."""
 
@@ -46,4 +58,12 @@ def make_tools(robot: Robot) -> list:
         """
         return robot.drive(meters)
 
-    return [drive]
+    @tool(args_schema=RotateArgs)
+    def rotate(degrees: float) -> dict:
+        """Turn on the spot: left (+) or right (-). The position does not change.
+
+        Returns the requested and measured degrees.
+        """
+        return robot.rotate(degrees)
+
+    return [drive, rotate]

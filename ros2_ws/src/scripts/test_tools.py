@@ -32,3 +32,29 @@ def test_drive_rejects_bad_arguments_without_moving(args):
     with pytest.raises(ValidationError):
         get_tool(robot, "drive").invoke(args)
     assert robot == FakeRobot()
+
+
+@pytest.mark.parametrize("degrees", [-360, -90, 45, 360])
+def test_rotate_turns_the_robot(degrees):
+    robot, expected = FakeRobot(left=3.0), FakeRobot(left=3.0)
+    result = get_tool(robot, "rotate").invoke({"degrees": degrees})
+    expected.rotate(degrees)
+    assert robot == expected
+    assert result == {"requested_degrees": degrees, "measured_degrees": degrees}
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"degrees": 361},
+        {"degrees": -361},
+        {"degrees": "left"},
+        {"degrees": 90, "direction": "left"},  # unknown field
+        {},
+    ],
+)
+def test_rotate_rejects_bad_arguments_without_turning(args):
+    robot = FakeRobot()
+    with pytest.raises(ValidationError):
+        get_tool(robot, "rotate").invoke(args)
+    assert robot == FakeRobot()
