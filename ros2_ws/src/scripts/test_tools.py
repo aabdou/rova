@@ -71,3 +71,41 @@ def test_rotate_rejects_bad_arguments_without_turning(args):
     with pytest.raises(ValidationError):
         get_tool(robot, "rotate").invoke(args)
     assert robot == FakeRobot()
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        ({"x": 2, "y": 1, "yaw_degrees": 90}, (2, 1, 90)),
+        ({"x": -20, "y": 20}, (-20, 20, 0)),  # yaw_degrees is optional
+    ],
+)
+def test_navigate_to_moves_the_robot(args, expected):
+    robot = FakeRobot()
+    result = get_tool(robot, "navigate_to").invoke(args)
+    assert (robot.x, robot.y, robot.angle) == expected
+    assert result["status"] == "SUCCEEDED"
+
+
+def test_navigate_to_reports_failure():
+    robot = FakeRobot(nav_result="ABORTED")
+    result = get_tool(robot, "navigate_to").invoke({"x": 2, "y": 1})
+    assert result == {"status": "ABORTED", "x": 0.0, "y": 0.0}
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"x": 21, "y": 0},
+        {"x": 0, "y": -21},
+        {"x": 0, "y": 0, "yaw_degrees": 181},
+        {"x": "kitchen", "y": 0},
+        {"x": 2},  # y is missing
+        {"x": 2, "y": 1, "speed": 2},  # unknown field
+    ],
+)
+def test_navigate_to_rejects_bad_arguments_without_moving(args):
+    robot = FakeRobot()
+    with pytest.raises(ValidationError):
+        get_tool(robot, "navigate_to").invoke(args)
+    assert robot == FakeRobot()

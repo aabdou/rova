@@ -45,6 +45,25 @@ class RotateArgs(BaseModel):
     )
 
 
+class NavigateToArgs(BaseModel):
+    """What the model may pass to navigate_to. Anything else is rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(
+        ge=-20.0, le=20.0, description="Target x on the map in meters, -20 to 20."
+    )
+    y: float = Field(
+        ge=-20.0, le=20.0, description="Target y on the map in meters, -20 to 20."
+    )
+    yaw_degrees: float = Field(
+        default=0.0,
+        ge=-180.0,
+        le=180.0,
+        description="Direction to face on arrival in degrees, -180 to 180. 0 = +x, positive = left. Default 0.",
+    )
+
+
 def make_tools(robot: Robot) -> list:
     """Return the tools, connected to the given robot."""
 
@@ -78,4 +97,14 @@ def make_tools(robot: Robot) -> list:
         """
         return robot.rotate(degrees)
 
-    return [get_state, drive, rotate]
+    @tool(args_schema=NavigateToArgs)
+    def navigate_to(x: float, y: float, yaw_degrees: float = 0.0) -> dict:
+        """Go to a position on the map, finding a route around obstacles.
+
+        Use this for longer trips. Returns the final x, y and a status:
+        SUCCEEDED (arrived), ABORTED (no way to get there) or TIMEOUT (took too
+        long). Unless it SUCCEEDED, the robot is not at the target.
+        """
+        return robot.navigate_to(x, y, yaw_degrees)
+
+    return [get_state, drive, rotate, navigate_to]
