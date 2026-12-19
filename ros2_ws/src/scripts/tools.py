@@ -5,6 +5,9 @@ Flow: model -> tool (checks the arguments) -> robot -> result back to the model.
 
 from typing import Protocol
 
+from langchain.tools import tool
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class Robot(Protocol):
     """What any robot, fake or real, must be able to do."""
@@ -18,6 +21,29 @@ class Robot(Protocol):
     def navigate_to(self, x: float, y: float, yaw_degrees: float = 0.0) -> dict: ...
 
 
+class DriveArgs(BaseModel):
+    """What the model may pass to drive. Anything else is rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    meters: float = Field(
+        ge=-1.0,
+        le=1.0,
+        description="Distance in meters, -1.0 to 1.0. Positive = forward, negative = backward.",
+    )
+
+
 def make_tools(robot: Robot) -> list:
     """Return the tools, connected to the given robot."""
-    return []
+
+    # The docstring of each tool is the description the model reads.
+    @tool(args_schema=DriveArgs)
+    def drive(meters: float) -> dict:
+        """Drive straight forward (+) or backward (-), at most 1 meter per call.
+
+        Returns the requested and measured meters. A warning means an obstacle
+        stopped the robot early.
+        """
+        return robot.drive(meters)
+
+    return [drive]
