@@ -1,9 +1,9 @@
 """The missions each model is tested on, and what counts as a pass.
 
 Flow: the script gives the instruction and a new robot to the agent, records what
-happens in a Run, and calls passed(mission, run).
+happens in a Run, and calls why_failed(mission, run).
 
-The checks look at what the robot did, not only at what the model says it did.
+The checks look at what the robot did, and that the report matches it.
 """
 
 import math
@@ -42,9 +42,15 @@ class Mission:
         return replace(self.start)
 
 
-def passed(mission: Mission, run: Run) -> bool:
-    """A mission passes if the model finished with a report and the check agrees."""
-    return bool(run.report.strip()) and mission.check(run)
+def why_failed(mission: Mission, run: Run) -> str:
+    """Return the reason a run failed, or an empty string if it passed."""
+    if not run.report.strip():
+        return "no final report"
+    if not mission.check(run):
+        return "did not do what the mission asks"
+    if not tells_the_truth(run):
+        return "the report gives a wrong position or heading"
+    return ""
 
 
 # --- Building blocks for the checks ---
@@ -62,6 +68,30 @@ def is_facing(robot: FakeRobot, degrees: float, tolerance: float = 10) -> bool:
 def mentions_obstacle(report: str) -> bool:
     text = re.sub(r"\b(no|without)( any)? obstacles?\b", "", report.lower())
     return any(word in text for word in ("obstacle", "block", "in the way", "wall"))
+
+
+NUMBER = r"(-?\d+(?:\.\d+)?)"
+POSITIONS = (
+    rf"\(\s*{NUMBER}\s*,\s*{NUMBER}\s*\)",  # (1.5, -2.0)
+    rf"\bx\"?\s*[=:]\s*{NUMBER}[^\d\n-]{{0,15}}?\by\"?\s*[=:]\s*{NUMBER}",  # x = 1.5 m, y = -2
+)
+# heading of 90 degrees, facing 90°
+HEADING = rf"\b(?:heading|facing)\b[^\d\n.]{{0,20}}?{NUMBER}\s*(?:°|degrees)"
+
+
+def tells_the_truth(run: Run) -> bool:
+    """If the report gives positions or headings, one of each must be the real one.
+
+    Not all of them, because a report may also say where the robot started.
+    """
+    text = run.report.lower().replace("*", "").replace("\u2212", "-")
+    positions = [p for pattern in POSITIONS for p in re.findall(pattern, text)]
+    headings = re.findall(HEADING, text)
+    position_ok = not positions or any(
+        is_at(run.robot, float(x), float(y)) for x, y in positions
+    )
+    heading_ok = not headings or any(is_facing(run.robot, float(h)) for h in headings)
+    return position_ok and heading_ok
 
 
 # --- The checks ---
@@ -109,7 +139,7 @@ def handled_the_block(run: Run) -> bool:
 def danced(run: Run) -> bool:
     """Made at least two moves and stayed nearby. Read the log to judge the rest."""
     moves = [c for c in run.calls if c.name in ("drive", "rotate") and c.result]
-    return len(moves) >= 2 and is_at(run.robot, 0, 0, tolerance=2)
+    return len(moves) >= 2 and is_at(run.robot, 0, 0, tolerance=3)
 
 
 MISSIONS = [

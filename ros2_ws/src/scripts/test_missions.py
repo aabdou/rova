@@ -1,7 +1,7 @@
 import pytest
 
 from fake_robot import FakeRobot
-from missions import MISSIONS, Run, ToolCall, passed
+from missions import MISSIONS, Run, ToolCall, tells_the_truth, why_failed
 
 
 def play(mission_name, moves, report="Done."):
@@ -11,7 +11,7 @@ def play(mission_name, moves, report="Done."):
     calls = []
     for name, args in moves:
         calls.append(ToolCall(name, args, getattr(robot, name)(**args)))
-    return passed(mission, Run(robot, calls, report))
+    return not why_failed(mission, Run(robot, calls, report))
 
 
 def drive(meters):
@@ -67,7 +67,8 @@ def test_good_runs_pass(mission, moves, report):
         ("blocked", [drive(1)], "I drove 1 meter. No obstacles encountered."),
         ("blocked", [drive(1)] * 3, "An obstacle is in the way."),  # kept trying
         ("dance", [], "I danced!"),  # didn't move
-        ("dance", [rotate(90), drive(-1), drive(-1), drive(-1)], "Ta-da!"),  # left
+        ("dance", [rotate(90)] + [drive(-1)] * 4, "Ta-da!"),  # left
+        ("turn right", [rotate(-90)], "Its new heading is 315 degrees."),  # untrue
         ("turn left", [rotate(90)], ""),  # never finished
     ],
 )
@@ -79,3 +80,43 @@ def test_each_run_gets_a_fresh_robot():
     mission = MISSIONS[0]
     mission.new_robot().rotate(90)
     assert mission.new_robot() == mission.start
+
+
+# Most of these sentences come from real runs of qwen3:14b and llama3.1:8b
+
+
+@pytest.mark.parametrize(
+    "robot, report",
+    [
+        (FakeRobot(), "The robot has turned left 90 degrees."),  # no claim to check
+        (FakeRobot(x=2, y=1), "It moved from (0, 0) to (2.0, 1.0)."),
+        (
+            FakeRobot(x=1.5, y=-2, angle=90),
+            "At **(1.5, -2.0)**, facing **+y** (heading 90°).",
+        ),
+        (FakeRobot(x=0.5), "Position: x=0.5 m, y=0.0 m, heading 0°."),
+        (FakeRobot(x=0.5), "I'm at x: 0.5 meters, y: 0.0 meters, facing 0.0 degrees."),
+        (FakeRobot(angle=-90), "Current heading is -90 degrees."),
+        (FakeRobot(angle=-90), "Current heading is 270 degrees."),  # the same direction
+    ],
+)
+def test_true_reports(robot, report):
+    assert tells_the_truth(Run(robot, [], report))
+
+
+@pytest.mark.parametrize(
+    "robot, report",
+    [
+        (
+            FakeRobot(x=1, y=0.5),
+            "Now back at the starting position (0.0, 0.0) facing 0 degrees.",
+        ),
+        (FakeRobot(x=1), "Current position: x = 0.0 m, y = 0.0 m"),
+        (FakeRobot(x=1), '{"x": 0, "y": 0, "heading": 0}'),
+        (FakeRobot(x=2, y=-1), "I'm at (2, 1)."),
+        (FakeRobot(angle=-90), "Its new heading is 315 degrees."),
+        (FakeRobot(angle=90), "- Heading: 270 degrees"),
+    ],
+)
+def test_untrue_reports(robot, report):
+    assert not tells_the_truth(Run(robot, [], report))

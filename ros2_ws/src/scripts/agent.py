@@ -34,9 +34,10 @@ When something is off:
 - If drive returns a warning, something is in the way. Do not repeat the same \
 call: choose another way, or stop and report it.
 
-When the mission is done or clearly impossible, stop calling tools and reply \
-with a short, honest report: what you did, where the robot is now, and anything \
-that went wrong.
+When the mission is done or clearly impossible:
+- Call get_state one last time. Never work out the position or heading yourself.
+- Then stop calling tools and reply with a short, honest report: what you did, \
+where the robot is now according to get_state, and anything that went wrong.
 """
 
 

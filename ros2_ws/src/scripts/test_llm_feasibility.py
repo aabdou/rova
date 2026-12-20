@@ -5,6 +5,7 @@ import itertools
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from ollama import ResponseError
 
 import agent
 import llm_feasibility
@@ -90,6 +91,40 @@ def test_bugs_in_our_code_are_not_hidden(script):
     script(calls(call("drive", meters=1)), AIMessage("Done."))
     with pytest.raises(RuntimeError, match="bug"):
         run_mission("Drive.", BrokenRobot())
+
+
+def test_shows_the_thinking_behind_a_blank_reply(script, capsys):
+    script(AIMessage("", additional_kwargs={"reasoning_content": "I should report."}))
+    record = run_mission("Look.", FakeRobot())
+    assert record.run.report == ""
+    assert "I should report." in capsys.readouterr().out
+
+
+class FailingModel(ScriptedModel):
+    error: str
+
+    def _generate(self, *args, **kwargs):
+        raise ResponseError(self.error, 500)
+
+    _stream = _generate
+
+
+def use_failing_model(monkeypatch, error):
+    model = FailingModel(messages=iter([]), error=error)
+    monkeypatch.setattr(agent, "make_model", lambda: model)
+
+
+def test_a_call_ollama_cannot_read_counts_against_the_model(monkeypatch):
+    use_failing_model(monkeypatch, "error parsing tool call: raw='{meters:'")
+    record = run_mission("Drive.", FakeRobot())
+    assert record.invalid_calls == 1
+    assert record.run.report == ""
+
+
+def test_ollama_failures_stop_the_test(monkeypatch):
+    use_failing_model(monkeypatch, "model runner has unexpectedly stopped")
+    with pytest.raises(ResponseError, match="unexpectedly stopped"):
+        run_mission("Drive.", FakeRobot())
 
 
 def test_run_all_adds_a_row_to_the_results(monkeypatch, tmp_path, capsys):

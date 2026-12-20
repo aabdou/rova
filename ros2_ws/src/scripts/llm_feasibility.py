@@ -20,7 +20,7 @@ import httpx
 from agent import make_agent, make_model
 from fake_robot import FakeRobot
 from langgraph.errors import GraphRecursionError
-from missions import MISSIONS, Run, ToolCall, passed
+from missions import MISSIONS, Run, ToolCall, why_failed
 from ollama import ResponseError
 
 MAX_STEPS = 15  # model replies per mission, so a confused model can't loop forever
@@ -71,8 +71,10 @@ def run_mission(instruction: str, robot: FakeRobot) -> Record:
         record.step_seconds.append(time.monotonic() - started)
         print("    gave up: the model took too long to reply")
     except ResponseError as error:
-        if error.status_code < 500:
-            raise  # a setup problem, such as a model that isn't installed
+        # Ollama reports calls it can't read as "error parsing tool call: ...".
+        # Anything else is not the model's fault, so stop instead of scoring it.
+        if "tool call" not in str(error).lower():
+            raise
         record.invalid_calls += 1
         print(f"    gave up: Ollama could not read the model's reply ({error})")
     return record
@@ -97,6 +99,9 @@ def record_reply(record: Record, calls: dict, message, seconds: float) -> None:
         print(f"{step} says: {message.text}")
     if not message.tool_calls:
         record.run.report = message.text
+        if not message.text.strip():
+            thinking = message.additional_kwargs.get("reasoning_content") or "(none)"
+            print(f"{step} replied with nothing. End of its thinking: {thinking[-300:]}")
 
 
 def record_result(record: Record, call: ToolCall, message) -> None:
@@ -121,12 +126,11 @@ def run_all(runs: int) -> None:
         for number in range(1, runs + 1):
             print(f"\n{mission.name} ({number} of {runs}): {mission.instruction}")
             record = run_mission(mission.instruction, mission.new_robot())
-            ok = passed(mission, record.run)
-            print(
-                f"    {'PASS' if ok else 'FAIL'}  robot: {record.run.robot.get_state()}"
-            )
+            reason = why_failed(mission, record.run)
+            print(f"    robot: {record.run.robot.get_state()}")
+            print(f"    FAIL: {reason}" if reason else "    PASS")
             records.append(record)
-            passes += ok
+            passes += not reason
         table.append((mission.name, passes))
 
     print(f"\n{'Mission':<15}Passed")
