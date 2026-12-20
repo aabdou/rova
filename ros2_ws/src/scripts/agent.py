@@ -52,13 +52,17 @@ def read_reasoning() -> bool | None:
     return choices[value]
 
 
-def make_agent(robot: Robot):
-    """Return an agent that controls the given robot."""
-    model = ChatOllama(
+def make_model() -> ChatOllama:
+    """Return the model chosen in the environment variables."""
+    return ChatOllama(
         base_url=os.environ["LLM_BASE_URL"],
         model=os.environ["LLM_MODEL"],
         num_ctx=CONTEXT_TOKENS,
         reasoning=read_reasoning(),
         client_kwargs={"timeout": REQUEST_TIMEOUT},
     )
-    return create_agent(model, make_tools(robot), system_prompt=SYSTEM_PROMPT)
+
+
+def make_agent(robot: Robot):
+    """Return an agent that controls the given robot."""
+    return create_agent(make_model(), make_tools(robot), system_prompt=SYSTEM_PROMPT)
