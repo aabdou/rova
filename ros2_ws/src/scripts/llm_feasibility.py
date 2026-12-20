@@ -47,8 +47,9 @@ def run_mission(instruction: str, robot: FakeRobot) -> Record:
     updates = make_agent(robot).stream(
         {"messages": [("user", instruction)]},
         config={
-            # Each step is two turns of the loop: the model, then its tools
-            "recursion_limit": 2 * MAX_STEPS,
+            # Each step is three turns of the loop: the model, the blank-reply
+            # check, then the tools
+            "recursion_limit": 3 * MAX_STEPS,
             # If the model asks for several moves at once, do them in order
             "max_concurrency": 1,
         },
@@ -58,8 +59,11 @@ def run_mission(instruction: str, robot: FakeRobot) -> Record:
     try:
         for update in updates:
             for node in update.values():
-                for message in node["messages"]:
-                    if message.type == "tool":
+                # The blank-reply check sends None when it has nothing to add
+                for message in (node or {}).get("messages", []):
+                    if message.type == "human":
+                        print(f"        asked again: {message.text}")
+                    elif message.type == "tool":
                         record_result(record, calls[message.tool_call_id], message)
                     else:
                         seconds = time.monotonic() - started

@@ -94,10 +94,27 @@ def test_bugs_in_our_code_are_not_hidden(script):
 
 
 def test_shows_the_thinking_behind_a_blank_reply(script, capsys):
-    script(AIMessage("", additional_kwargs={"reasoning_content": "I should report."}))
+    blank = AIMessage("", additional_kwargs={"reasoning_content": "I should report."})
+    script(blank, AIMessage(""))
     record = run_mission("Look.", FakeRobot())
     assert record.run.report == ""
     assert "I should report." in capsys.readouterr().out
+
+
+def test_asks_again_after_a_blank_reply(script):
+    script(calls(call("drive", meters=0.5)), AIMessage(""), AIMessage("I'm at (0.5, 0)."))
+    robot = FakeRobot()
+    record = run_mission("Drive, then report.", robot)
+    assert record.run.report == "I'm at (0.5, 0)."
+    assert robot.x == 0.5  # asking again did not repeat the move
+    assert len(record.step_seconds) == 3
+
+
+def test_asks_again_only_once(script):
+    script(AIMessage(""), AIMessage(" "), AIMessage("Too late."))
+    record = run_mission("Look.", FakeRobot())
+    assert record.run.report.strip() == ""
+    assert len(record.step_seconds) == 2
 
 
 class FailingModel(ScriptedModel):

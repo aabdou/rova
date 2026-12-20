@@ -7,6 +7,8 @@ to the model -> repeat until the model replies with text instead of a tool call.
 import os
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import after_model
+from langchain_core.messages import HumanMessage
 from langchain_ollama import ChatOllama
 from tools import Robot, make_tools
 
@@ -53,6 +55,23 @@ def read_reasoning() -> bool | None:
     return choices[value]
 
 
+BLANK_REPLY = "Your reply was empty. Tell the user the result."
+
+
+# LangChain runs this after every reply from the model. Thinking models sometimes
+# write the answer in their private notes and then send an empty message.
+@after_model(can_jump_to=["model"])
+def ask_again_if_blank(state, runtime):
+    """If the model replies with nothing, ask once more for its answer."""
+    messages = state["messages"]
+    reply = messages[-1]
+    if reply.tool_calls or reply.text.strip():
+        return None  # a normal reply
+    if any(message.text == BLANK_REPLY for message in messages):
+        return None  # we already asked once: give up
+    return {"messages": [HumanMessage(BLANK_REPLY)], "jump_to": "model"}
+
+
 def make_model() -> ChatOllama:
     """Return the model chosen in the environment variables."""
     return ChatOllama(
@@ -66,4 +85,9 @@ def make_model() -> ChatOllama:
 
 def make_agent(robot: Robot):
     """Return an agent that controls the given robot."""
-    return create_agent(make_model(), make_tools(robot), system_prompt=SYSTEM_PROMPT)
+    return create_agent(
+        make_model(),
+        make_tools(robot),
+        system_prompt=SYSTEM_PROMPT,
+        middleware=[ask_again_if_blank],
+    )
