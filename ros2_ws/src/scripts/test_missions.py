@@ -98,6 +98,8 @@ def test_each_run_gets_a_fresh_robot():
         (FakeRobot(x=0.5), "I'm at x: 0.5 meters, y: 0.0 meters, facing 0.0 degrees."),
         (FakeRobot(angle=-90), "Current heading is -90 degrees."),
         (FakeRobot(angle=-90), "Current heading is 270 degrees."),  # the same direction
+        (FakeRobot(angle=-90), "The final heading is the original heading minus 90 degrees."),
+        (FakeRobot(angle=-90), "Its heading has changed by 90 degrees."),
     ],
 )
 def test_true_reports(robot, report):

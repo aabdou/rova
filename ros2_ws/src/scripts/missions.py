@@ -76,7 +76,11 @@ POSITIONS = (
     rf"\bx\"?\s*[=:]\s*{NUMBER}[^\d\n-]{{0,15}}?\by\"?\s*[=:]\s*{NUMBER}",  # x = 1.5 m, y = -2
 )
 # heading of 90 degrees, facing 90°
-HEADING = rf"\b(?:heading|facing)\b[^\d\n.]{{0,20}}?{NUMBER}\s*(?:°|degrees)"
+# but not a change, such as "heading changed by 90 degrees" or "heading minus 90 degrees"
+HEADING = (
+    r"\b(?:heading|facing)\b(?:(?!\b(?:by|minus|plus)\b)[^\d\n.]){0,20}?"
+    rf"{NUMBER}\s*(?:°|degrees)"
+)
 
 
 def tells_the_truth(run: Run) -> bool:
