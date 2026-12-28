@@ -1,6 +1,7 @@
 """The decisions behind the safety filter. No ROS here, so it can be tested quickly."""
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 
@@ -78,3 +79,41 @@ def check_speed(
 
     # Step 4: return the result
     return SpeedCheck(forward, turn, ok, reason)
+
+
+def angle_difference(angle: float, center: float) -> float:
+    """How far angle is from center, in radians, the short way around.
+
+    Positive is to the left. For example, 350 degrees is -10 degrees from 0.
+    """
+    return (angle - center + math.pi) % (2 * math.pi) - math.pi
+
+
+def nearest_distance(
+    ranges: Sequence[float],
+    angle_min: float,
+    angle_increment: float,
+    range_min: float,
+    range_max: float,
+    center: float,
+    half_angle: float,
+) -> float:
+    """Return the distance to the nearest thing in one direction, or inf if none.
+
+    The first five come from the /scan message. center is the direction to look in:
+    0 for ahead, pi for behind. half_angle is how far to look to each side of it.
+    See docs/adr/0002 and 0003 for why some beams are skipped.
+    """
+    nearest = math.inf
+    for i, distance in enumerate(ranges):
+        # Step 1: work out where this beam points
+        angle = angle_min + i * angle_increment
+
+        # Step 2: skip it if it points too far to the side
+        if abs(angle_difference(angle, center)) > half_angle:
+            continue
+
+        # Steps 3 and 4: if the distance can be trusted, keep the smallest
+        if range_min <= distance <= range_max:
+            nearest = min(nearest, distance)
+    return nearest
