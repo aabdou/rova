@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'safety_filter = rover_safety.safety_filter:main',
         ],
     },
 )

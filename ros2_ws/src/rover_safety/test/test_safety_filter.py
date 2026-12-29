@@ -1,0 +1,158 @@
+"""Tests for the safety filter node. They need ROS, so they only run in the container.
+
+They call the node's functions directly, with a fake clock and fake wheels, so there is
+no waiting and no simulator. The rules themselves are tested in test_safety_logic.py.
+"""
+
+import math
+from types import SimpleNamespace
+
+import pytest
+
+rclpy = pytest.importorskip("rclpy", reason="needs ROS, run it in the container")
+
+from geometry_msgs.msg import Twist  # noqa: E402
+from sensor_msgs.msg import LaserScan  # noqa: E402
+
+from rover_safety import safety_filter  # noqa: E402
+
+STOP = (0.0, 0.0)
+
+
+class FakeWheels:
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, msg):
+        self.sent.append((msg.linear.x, msg.angular.z))
+
+
+class Robot:
+    """The node, plus what the tests need to drive it."""
+
+    def __init__(self, node, clock):
+        self.node = node
+        self.clock = clock
+        self.wheels = node.wheels = FakeWheels()
+
+    def want(self, forward, turn=0.0):
+        msg = Twist()
+        msg.linear.x, msg.angular.z = forward, turn
+        self.node.on_command(msg)
+
+    def see(self, ahead=5.0, behind=5.0):
+        msg = LaserScan()
+        msg.angle_increment = math.radians(1)
+        msg.range_min, msg.range_max = 0.1, 20.0
+        ranges = [5.0] * 360
+        ranges[0], ranges[180] = ahead, behind
+        msg.ranges = ranges
+        self.node.on_scan(msg)
+
+    def wait(self, seconds):
+        self.clock.now += seconds
+
+    def decide(self):
+        """Run one decision and return what it sent to the wheels."""
+        self.wheels.sent.clear()
+        self.node.decide()
+        return self.wheels.sent
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ros():
+    rclpy.init()
+    yield
+    rclpy.shutdown()
+
+
+@pytest.fixture
+def node():
+    node = safety_filter.SafetyFilter()
+    yield node
+    node.destroy_node()
+
+
+@pytest.fixture
+def robot(node, monkeypatch):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(safety_filter, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    return Robot(node, clock)
+
+
+def test_uses_the_right_topics(node):
+    assert node.wheels.topic_name == "/cmd_vel"
+    listens_to = {subscription.topic_name for subscription in node.subscriptions}
+    assert {"/cmd_vel_raw", "/scan"} <= listens_to
+
+
+def test_quiet_until_someone_wants_to_move(robot):
+    robot.see()
+    assert robot.decide() == []
+
+
+def test_passes_on_a_safe_speed(robot):
+    robot.see()
+    robot.want(0.1, turn=0.5)
+    assert robot.decide() == [(0.1, 0.5)]
+
+
+def test_wall_ahead_stops_forward_but_not_turning(robot):
+    robot.see(ahead=0.25)
+    robot.want(0.1, turn=0.5)
+    assert robot.decide() == [(0.0, 0.5)]
+
+
+def test_wall_behind_stops_backward(robot):
+    robot.see(behind=0.25)
+    robot.want(-0.1)
+    assert robot.decide() == [STOP]
+
+
+def test_uses_the_latest_scan(robot):
+    robot.want(0.1)
+    robot.see(ahead=0.25)
+    assert robot.decide() == [STOP]
+    robot.see(ahead=2.0)
+    assert robot.decide() == [(0.1, 0.0)]
+
+
+def test_stops_once_then_goes_quiet_when_nobody_is_asking(robot):
+    robot.see()
+    robot.want(0.1)
+    robot.decide()
+
+    robot.wait(0.6)
+    robot.see()
+    assert robot.decide() == [STOP]
+    assert robot.decide() == []
+
+
+def test_drives_again_after_going_quiet(robot):
+    robot.want(0.1)
+    robot.decide()
+    robot.wait(0.6)
+    robot.decide()
+
+    robot.see()
+    robot.want(0.1)
+    assert robot.decide() == [(0.1, 0.0)]
+
+
+def test_does_not_move_before_the_first_scan(robot):
+    robot.want(0.1, turn=0.5)
+    assert robot.decide() == [STOP]
+
+
+def test_stops_when_the_lidar_goes_quiet(robot):
+    robot.see()
+    robot.wait(0.6)
+    robot.want(0.1, turn=0.5)
+    assert robot.decide() == [STOP]
+
+
+def test_short_gaps_between_messages_are_fine(robot):
+    robot.see()
+    robot.want(0.1)
+    robot.wait(0.4)
+    assert robot.decide() == [(0.1, 0.0)]
