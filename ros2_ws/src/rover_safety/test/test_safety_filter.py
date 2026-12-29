@@ -27,6 +27,17 @@ class FakeWheels:
         self.sent.append((msg.linear.x, msg.angular.z))
 
 
+class FakeLogger:
+    def __init__(self):
+        self.lines = []
+
+    def info(self, text):
+        self.lines.append(("info", text))
+
+    def warning(self, text):
+        self.lines.append(("warning", text))
+
+
 class Robot:
     """The node, plus what the tests need to drive it."""
 
@@ -34,6 +45,8 @@ class Robot:
         self.node = node
         self.clock = clock
         self.wheels = node.wheels = FakeWheels()
+        self.log = FakeLogger()
+        node.get_logger = lambda: self.log
 
     def want(self, forward, turn=0.0):
         msg = Twist()
@@ -156,3 +169,48 @@ def test_short_gaps_between_messages_are_fine(robot):
     robot.want(0.1)
     robot.wait(0.4)
     assert robot.decide() == [(0.1, 0.0)]
+
+
+# --- What it prints ---
+
+
+def test_prints_only_when_something_changes(robot):
+    robot.see()
+    robot.want(0.1)
+    for _ in range(5):
+        robot.decide()
+    assert robot.log.lines == [("info", "driving")]
+
+
+def test_prints_why_it_was_blocked_and_the_distance_when_idle(robot):
+    robot.want(0.1)
+    robot.see(ahead=0.29)
+    robot.decide()
+    robot.see(ahead=0.24)  # it rolls a bit further, which is not a new line
+    robot.decide()
+
+    robot.wait(0.6)
+    robot.see(ahead=0.24)
+    robot.decide()
+    assert robot.log.lines == [
+        ("warning", "blocked: 0.29 m ahead"),
+        ("info", "idle, nearest thing 0.24 m ahead"),
+    ]
+
+
+def test_idle_names_the_side_that_is_nearest(robot):
+    robot.see(ahead=2.0, behind=0.5)
+    robot.want(0.1)
+    robot.decide()
+    robot.wait(0.6)
+    robot.see(ahead=2.0, behind=0.5)
+    robot.decide()
+    assert robot.log.lines[-1] == ("info", "idle, nearest thing 0.50 m behind")
+
+
+def test_prints_when_the_lidar_is_missing(robot):
+    robot.want(0.1)
+    robot.decide()
+    robot.wait(0.6)
+    robot.decide()
+    assert robot.log.lines == [("warning", "stopped: no LiDAR"), ("info", "idle")]

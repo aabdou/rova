@@ -32,6 +32,7 @@ class SafetyFilter(Node):
         self.config = SafetyConfig()
         self.command_time = self.scan_time = -math.inf  # nothing received yet
         self.active = False  # is someone driving right now?
+        self.status = "idle"  # the last thing we printed
 
         self.wheels = self.create_publisher(Twist, "/cmd_vel", 10)
         self.create_subscription(Twist, "/cmd_vel_raw", self.on_command, 10)
@@ -71,6 +72,7 @@ class SafetyFilter(Node):
             if self.active:
                 self.send(0.0, 0.0)
                 self.active = False
+                self.report("idle", "idle" + self.nearest_thing(now))
             return
 
         self.active = True
@@ -78,11 +80,16 @@ class SafetyFilter(Node):
         # Step 2: no LiDAR, so we can't see
         if now - self.scan_time > TIMEOUT:
             self.send(0.0, 0.0)
+            self.report("no lidar", "stopped: no LiDAR", warn=True)
             return
 
         # Step 3: check the speed and send what is safe
         result = check_speed(self.forward, self.turn, self.ahead, self.behind, self.config)
         self.send(result.forward, result.turn)
+        if result.ok:
+            self.report("driving", "driving")
+        else:
+            self.report("refused", result.reason, warn=True)
 
     def send(self, forward: float, turn: float) -> None:
         msg = Twist()
@@ -90,10 +97,30 @@ class SafetyFilter(Node):
         msg.angular.z = float(turn)
         self.wheels.publish(msg)
 
+    # --- Tell people what is going on ---
+
+    def report(self, status: str, text: str, warn: bool = False) -> None:
+        """Print text, but only when the status changes. We decide 20 times a second."""
+        if status == self.status:
+            return
+        self.status = status
+        if warn:
+            self.get_logger().warning(text)
+        else:
+            self.get_logger().info(text)
+
+    def nearest_thing(self, now: float) -> str:
+        """For example ", nearest thing 0.24 m ahead". Empty if we don't know."""
+        if now - self.scan_time > TIMEOUT:
+            return ""
+        distance, side = min((self.ahead, "ahead"), (self.behind, "behind"))
+        return "" if math.isinf(distance) else f", nearest thing {distance:.2f} m {side}"
+
 
 def main() -> None:
     rclpy.init()
     node = SafetyFilter()
+    node.get_logger().info("Safety filter is running")
     try:
         rclpy.spin(node)  # runs until Ctrl+C
     except (KeyboardInterrupt, ExternalShutdownException):
