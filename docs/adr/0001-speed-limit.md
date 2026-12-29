@@ -1,6 +1,6 @@
 # ADR 0001: Limit the robot to 0.2 m/s
 
-- **Status:** Accepted. The numbers are calculated, not yet measured by driving at a wall.
+- **Status:** Accepted. Checked once in the simulator, see "Measured" below.
 - **Date:** 2026-12-27
 
 ## Context
@@ -18,7 +18,7 @@ These numbers are for the simulated TurtleBot3 Waffle. Unless noted, they come f
 |---|---|
 | LiDAR to the robot's front or back edge | 0.13 m |
 | LiDAR readings | 5 per second, so up to 0.2 s old |
-| Filter decisions (our choice, node not written yet) | 20 per second, so up to 0.05 s later |
+| Filter decisions (our choice) | 20 per second, so up to 0.05 s later |
 | Slowing down | 1 m/s every second |
 | Top speed of the wheels | 0.46 m/s |
 
@@ -32,6 +32,10 @@ above. It leaves about 10 cm between the robot and the wall:
     reaction = speed * (0.2 + 0.05)          = 0.05 m
     braking  = speed * speed / (2 * 1)       = 0.02 m
     gap      = 0.30 - 0.13 - 0.05 - 0.02     = 0.10 m
+
+**Measured** on 2026-12-28, by driving at a wall in the simulator: the robot stopped
+with the wall 0.23 m from the LiDAR. That leaves a gap of 0.23 - 0.13 = 0.10 m, the
+same as calculated. This is one run, and the LiDAR's distances vary by about 1 cm.
 
 ## Consequences
 
