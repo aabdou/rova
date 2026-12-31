@@ -15,6 +15,7 @@ from geometry_msgs.msg import Twist  # noqa: E402
 from sensor_msgs.msg import LaserScan  # noqa: E402
 
 from rover_safety import safety_filter  # noqa: E402
+from rover_safety.safety_logic import SafetyConfig  # noqa: E402
 
 STOP = (0.0, 0.0)
 
@@ -72,24 +73,35 @@ class Robot:
         return self.wheels.sent
 
 
-@pytest.fixture(scope="module", autouse=True)
-def ros():
-    rclpy.init()
-    yield
+@pytest.fixture
+def start_node():
+    """Start the node as if its settings were typed on the command line."""
+
+    def start(**settings):
+        command_line = ["--ros-args"]
+        for name, value in settings.items():
+            command_line += ["-p", f"{name}:={value}"]
+        rclpy.init(args=command_line)
+        return safety_filter.SafetyFilter()
+
+    yield start
     rclpy.shutdown()
 
 
 @pytest.fixture
-def node():
-    node = safety_filter.SafetyFilter()
-    yield node
-    node.destroy_node()
+def node(start_node):
+    return start_node()
 
 
 @pytest.fixture
-def robot(node, monkeypatch):
+def clock(monkeypatch):
     clock = SimpleNamespace(now=100.0)
     monkeypatch.setattr(safety_filter, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    return clock
+
+
+@pytest.fixture
+def robot(node, clock):
     return Robot(node, clock)
 
 
@@ -214,3 +226,48 @@ def test_prints_when_the_lidar_is_missing(robot):
     robot.wait(0.6)
     robot.decide()
     assert robot.log.lines == [("warning", "stopped: no LiDAR"), ("info", "idle")]
+
+
+# --- Settings ---
+
+
+def test_missing_settings_keep_their_defaults(node):
+    default = SafetyConfig()
+    assert node.config.stop_distance == default.stop_distance
+    assert node.config.sector_half_angle == pytest.approx(default.sector_half_angle)
+    assert node.config.max_linear == default.max_linear
+    assert node.config.max_angular == default.max_angular
+    assert node.timeout == safety_filter.DEFAULT_TIMEOUT
+
+
+def test_uses_the_settings_it_is_given(start_node):
+    node = start_node(
+        stop_distance=0.5,
+        sector_half_angle_degrees=45.0,
+        max_linear=0.1,
+        max_angular=1.0,
+        timeout=0.8,
+    )
+    assert node.config == SafetyConfig(
+        stop_distance=0.5, sector_half_angle=math.radians(45), max_linear=0.1, max_angular=1.0
+    )
+    assert node.timeout == 0.8
+    assert node.describe_settings() == (
+        "max_linear 0.1 m/s, max_angular 1 rad/s, stop_distance 0.5 m, "
+        "sector_half_angle_degrees 45, timeout 0.8 s"
+    )
+
+
+def test_settings_change_what_the_robot_does(start_node, clock):
+    robot = Robot(start_node(stop_distance=0.5, max_linear=0.1, timeout=1.0), clock)
+
+    robot.see(ahead=0.6)
+    robot.want(0.2)
+    assert robot.decide() == [(0.1, 0.0)]  # the lower speed limit
+
+    robot.see(ahead=0.4)
+    assert robot.decide() == [STOP]  # the longer stop distance
+
+    robot.see(ahead=0.6)
+    robot.wait(0.8)
+    assert robot.decide() == [(0.1, 0.0)]  # the longer timeout

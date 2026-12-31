@@ -23,13 +23,13 @@ DECISIONS_PER_SECOND = 20
 
 # Seconds without a message before we stop. Must be longer than the time between two
 # LiDAR messages: the simulated one sends 5 a second, so this allows two to go missing.
-TIMEOUT = 0.5
+DEFAULT_TIMEOUT = 0.5
 
 
 class SafetyFilter(Node):
     def __init__(self):
         super().__init__("safety_filter")
-        self.config = SafetyConfig()
+        self.read_settings()
         self.command_time = self.scan_time = -math.inf  # nothing received yet
         self.active = False  # is someone driving right now?
         self.status = "idle"  # the last thing we printed
@@ -38,6 +38,31 @@ class SafetyFilter(Node):
         self.create_subscription(Twist, "/cmd_vel_raw", self.on_command, 10)
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
         self.create_timer(1 / DECISIONS_PER_SECOND, self.decide)
+
+    def read_settings(self) -> None:
+        """Read the settings ROS was given. Any that are missing keep their default."""
+        default = SafetyConfig()
+        degrees = math.degrees(default.sector_half_angle)
+        self.config = SafetyConfig(
+            stop_distance=self.setting("stop_distance", default.stop_distance),
+            sector_half_angle=math.radians(self.setting("sector_half_angle_degrees", degrees)),
+            max_linear=self.setting("max_linear", default.max_linear),
+            max_angular=self.setting("max_angular", default.max_angular),
+        )
+        self.timeout = self.setting("timeout", DEFAULT_TIMEOUT)
+
+    def setting(self, name: str, default: float) -> float:
+        return self.declare_parameter(name, default).value
+
+    def describe_settings(self) -> str:
+        """The settings in use, so a misspelled name in the settings file shows up."""
+        return (
+            f"max_linear {self.config.max_linear:g} m/s, "
+            f"max_angular {self.config.max_angular:g} rad/s, "
+            f"stop_distance {self.config.stop_distance:g} m, "
+            f"sector_half_angle_degrees {math.degrees(self.config.sector_half_angle):g}, "
+            f"timeout {self.timeout:g} s"
+        )
 
     # --- Remember the latest messages ---
 
@@ -68,7 +93,7 @@ class SafetyFilter(Node):
 
         # Step 1: nobody is asking to move. Stop once, then stay quiet, because Nav2
         # also publishes to /cmd_vel and we would fight it.
-        if now - self.command_time > TIMEOUT:
+        if now - self.command_time > self.timeout:
             if self.active:
                 self.send(0.0, 0.0)
                 self.active = False
@@ -78,7 +103,7 @@ class SafetyFilter(Node):
         self.active = True
 
         # Step 2: no LiDAR, so we can't see
-        if now - self.scan_time > TIMEOUT:
+        if now - self.scan_time > self.timeout:
             self.send(0.0, 0.0)
             self.report("no lidar", "stopped: no LiDAR", warn=True)
             return
@@ -111,7 +136,7 @@ class SafetyFilter(Node):
 
     def nearest_thing(self, now: float) -> str:
         """For example ", nearest thing 0.24 m ahead". Empty if we don't know."""
-        if now - self.scan_time > TIMEOUT:
+        if now - self.scan_time > self.timeout:
             return ""
         distance, side = min((self.ahead, "ahead"), (self.behind, "behind"))
         return "" if math.isinf(distance) else f", nearest thing {distance:.2f} m {side}"
@@ -120,7 +145,7 @@ class SafetyFilter(Node):
 def main() -> None:
     rclpy.init()
     node = SafetyFilter()
-    node.get_logger().info("Safety filter is running")
+    node.get_logger().info(f"Safety filter is running: {node.describe_settings()}")
     try:
         rclpy.spin(node)  # runs until Ctrl+C
     except (KeyboardInterrupt, ExternalShutdownException):
