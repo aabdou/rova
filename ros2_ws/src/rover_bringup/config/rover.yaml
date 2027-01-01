@@ -1,0 +1,20 @@
+# Settings for the simulated TurtleBot3 Waffle. Check them all again for another robot,
+# LiDAR or simulator.
+#
+# Write whole numbers with a decimal point (1.0, not 1), or the node won't start.
+# A misspelled name is ignored, so check the line the node prints when it starts.
+
+safety_filter:
+  ros__parameters:
+    # Change these two together, see docs/adr/0001-speed-limit.md
+    max_linear: 0.2  # m/s, forward and backward
+    stop_distance: 0.3  # meters from the LiDAR, not from the robot's edge
+
+    max_angular: 1.5  # rad/s, about 86 degrees per second
+
+    # How far "ahead" reaches to each side, see docs/adr/0002-what-counts-as-ahead.md
+    sector_half_angle_degrees: 30.0
+
+    # Seconds without a message before it stops. Must be longer than the time between
+    # two LiDAR messages, which is 0.2 s here.
+    timeout: 0.5
