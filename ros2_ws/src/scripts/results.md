@@ -25,3 +25,4 @@ report "the original heading minus 90 degrees". The check is fixed since.
 
 | Date | Model | Thinking | Passed | Invalid calls | Steps per mission | Seconds per step | Slowest step |
 |---|---|---|---|---|---|---|---|
+| 2027-01-02 | qwen3:14b | true | 23 of 24 (96%) | 0 | 4.3 | 6.0 | 17.1 |
