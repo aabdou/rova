@@ -1,7 +1,7 @@
 import pytest
 
-from fake_robot import FakeRobot
 from missions import MISSIONS, Run, ToolCall, tells_the_truth, why_failed
+from rover_agent.fake_robot import FakeRobot
 
 
 def play(mission_name, moves, report="Done."):

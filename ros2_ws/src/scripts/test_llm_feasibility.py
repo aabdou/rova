@@ -7,10 +7,10 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from ollama import ResponseError
 
-import agent
 import llm_feasibility
-from fake_robot import FakeRobot
 from llm_feasibility import MAX_STEPS, run_all, run_mission
+from rover_agent import agent
+from rover_agent.fake_robot import FakeRobot
 
 
 class ScriptedModel(GenericFakeChatModel):

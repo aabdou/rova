@@ -4,7 +4,8 @@ Run every command from the project folder on your Mac, `~/dev/rova`.
 
 | Tests | Mac | Container |
 |---|---|---|
-| Agent, tools and fake robot (`scripts`) | yes | yes |
+| Agent, tools and fake robot (`rover_agent`) | yes | yes |
+| Missions and model scoring (`scripts`) | yes | yes |
 | Safety rules (`rover_safety`, `test_safety_logic.py`) | yes | yes |
 | Safety filter node (`rover_safety`, `test_safety_filter.py`) | **skipped** | yes |
 
@@ -15,7 +16,7 @@ The node's tests need ROS, which is only installed in the container.
 Quick, for while you are writing code.
 
 ```bash
-uv run pytest ros2_ws/src/scripts
+uv run pytest ros2_ws/src/rover_agent ros2_ws/src/scripts
 ```
 
 ```bash
@@ -34,7 +35,11 @@ docker compose up -d
 ```
 
 ```bash
-docker compose exec -w /ros2_ws/src/scripts rova python3 -m pytest
+docker compose exec -w /ros2_ws/src/rover_agent rova bash -ic "python3 -m pytest test"
+```
+
+```bash
+docker compose exec -w /ros2_ws/src/scripts rova bash -ic "python3 -m pytest"
 ```
 
 ```bash

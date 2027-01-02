@@ -1,6 +1,6 @@
 import pytest
 
-from fake_robot import FakeRobot
+from rover_agent.fake_robot import FakeRobot
 
 
 def position(robot):

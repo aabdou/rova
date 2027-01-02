@@ -17,11 +17,11 @@ from datetime import date
 from pathlib import Path
 
 import httpx
-from agent import make_agent, make_model
-from fake_robot import FakeRobot
 from langgraph.errors import GraphRecursionError
 from missions import MISSIONS, Run, ToolCall, why_failed
 from ollama import ResponseError
+from rover_agent.agent import make_agent, make_model
+from rover_agent.fake_robot import FakeRobot
 
 MAX_STEPS = 15  # model replies per mission, so a confused model can't loop forever
 RESULTS_FILE = Path(__file__).with_name("results.md")

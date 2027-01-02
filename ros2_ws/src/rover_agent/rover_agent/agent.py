@@ -10,7 +10,8 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import after_model
 from langchain_core.messages import HumanMessage
 from langchain_ollama import ChatOllama
-from tools import Robot, make_tools
+
+from rover_agent.tools import Robot, make_tools
 
 CONTEXT_TOKENS = 8192  # how much conversation the model can see at once
 REQUEST_TIMEOUT = 120  # seconds; the first call also has to load the model

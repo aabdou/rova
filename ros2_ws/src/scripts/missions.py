@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from fake_robot import FakeRobot
+from rover_agent.fake_robot import FakeRobot
 
 
 @dataclass

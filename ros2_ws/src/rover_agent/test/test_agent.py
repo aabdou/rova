@@ -1,6 +1,6 @@
 import pytest
 
-from agent import read_reasoning
+from rover_agent.agent import read_reasoning
 
 
 @pytest.mark.parametrize(

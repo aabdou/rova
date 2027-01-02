@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from fake_robot import FakeRobot
-from tools import make_tools
+from rover_agent.fake_robot import FakeRobot
+from rover_agent.tools import make_tools
 
 
 def get_tool(robot, name):

@@ -14,3 +14,7 @@ dependencies = [
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+# Lets the tests on the Mac import rover_agent. In the container, ROS does this.
+pythonpath = ["ros2_ws/src/rover_agent"]
